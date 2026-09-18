@@ -1,0 +1,12 @@
+fileFormatVersion: 2
+guid: 45dc3e355dba0544ebb3a4f1c4f4a8d7
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - ballRenderer: {fileID: 8749414066486147209, guid: ba97aeb4897dae8438624fa475412802, type: 3}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
