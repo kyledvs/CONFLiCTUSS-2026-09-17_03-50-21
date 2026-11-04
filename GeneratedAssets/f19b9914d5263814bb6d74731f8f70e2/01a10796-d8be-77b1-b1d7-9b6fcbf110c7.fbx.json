@@ -1,0 +1,23 @@
+{
+    "asset": "f19b9914d5263814bb6d74731f8f70e2",
+    "fileName": "01a10796-d8be-77b1-b1d7-9b6fcbf110c7.fbx",
+    "prompt": "low poly basalt column rock formation, dark fantasy jagged rock, angular silhouette, sharp edges",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "2943cd32d2cd59742bcfa493c886761d",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

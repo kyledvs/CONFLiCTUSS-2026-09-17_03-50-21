@@ -31,6 +31,16 @@ namespace Conflictuss.Networking
         {
             if (!enableHotkeys) return;
 
+            // Suppress hotkeys while typing in any UI InputField
+            if (UnityEngine.EventSystems.EventSystem.current != null)
+            {
+                var selected = UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject;
+                if (selected != null && selected.GetComponent<UnityEngine.UI.InputField>() != null)
+                {
+                    return;
+                }
+            }
+
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
 
@@ -40,17 +50,26 @@ namespace Conflictuss.Networking
                 if (kb.hKey.wasPressedThisFrame)
                 {
                     Debug.Log("[NetworkHudController] 'H' pressed: Starting Host...");
-                    manager.StartHost();
+                    if (NetworkCanvasUI.Instance != null)
+                        NetworkCanvasUI.Instance.OnHostLocalClicked();
+                    else
+                        manager.StartHost();
                 }
                 else if (kb.cKey.wasPressedThisFrame)
                 {
-                    Debug.Log("[NetworkHudController] 'C' pressed: Starting Client...");
-                    manager.StartClient();
+                    Debug.Log("[NetworkHudController] 'C' pressed: Starting Client (Localhost)...");
+                    if (NetworkCanvasUI.Instance != null)
+                        NetworkCanvasUI.Instance.OnQuickLocalhostClicked();
+                    else
+                        manager.StartClient();
                 }
                 else if (kb.sKey.wasPressedThisFrame)
                 {
-                    Debug.Log("[NetworkHudController] 'S' pressed: Starting Server Only...");
-                    manager.StartServer();
+                    Debug.Log("[NetworkHudController] 'S' pressed: Starting Server Only (Local)...");
+                    if (NetworkCanvasUI.Instance != null)
+                        NetworkCanvasUI.Instance.OnDedicatedLocalClicked();
+                    else
+                        manager.StartServer();
                 }
             }
             else // When active:
@@ -58,17 +77,24 @@ namespace Conflictuss.Networking
                 if (kb.escapeKey.wasPressedThisFrame)
                 {
                     Debug.Log("[NetworkHudController] 'Escape' pressed: Stopping Network...");
-                    if (NetworkServer.active && NetworkClient.isConnected)
+                    if (NetworkCanvasUI.Instance != null)
                     {
-                        manager.StopHost();
+                        NetworkCanvasUI.Instance.OnStopClicked();
                     }
-                    else if (NetworkClient.isConnected)
+                    else
                     {
-                        manager.StopClient();
-                    }
-                    else if (NetworkServer.active)
-                    {
-                        manager.StopServer();
+                        if (NetworkServer.active && NetworkClient.isConnected)
+                        {
+                            manager.StopHost();
+                        }
+                        else if (NetworkClient.isConnected)
+                        {
+                            manager.StopClient();
+                        }
+                        else if (NetworkServer.active)
+                        {
+                            manager.StopServer();
+                        }
                     }
                 }
             }

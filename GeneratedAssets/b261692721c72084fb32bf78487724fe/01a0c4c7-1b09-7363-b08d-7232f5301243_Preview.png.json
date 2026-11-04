@@ -1,0 +1,12 @@
+{
+    "asset": "b261692721c72084fb32bf78487724fe",
+    "fileName": "01a0c4c7-1b09-7363-b08d-7232f5301243_Preview.png",
+    "prompt": "Low poly grass procedural/noise vibes",
+    "negativePrompt": "",
+    "model": "gemini-3.1-flash-texture",
+    "modelName": "Gemini 3.1 Nano Banana 2",
+    "customSeed": 99,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation"
+}

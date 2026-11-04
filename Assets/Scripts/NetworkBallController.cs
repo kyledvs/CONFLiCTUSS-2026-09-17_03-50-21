@@ -41,6 +41,8 @@ namespace Conflictuss.Networking
 
         [Header("Movement Settings")]
         [SerializeField] private RollForceMode forceMode = RollForceMode.Combined;
+        [Tooltip("If true, WASD movement direction is oriented relative to the main camera view direction.")]
+        [SerializeField] private bool cameraRelativeMovement = true;
         [Tooltip("Linear acceleration force applied when rolling.")]
         [SerializeField] private float moveForce = 18f;
         [Tooltip("Angular torque applied when rolling.")]
@@ -63,6 +65,41 @@ namespace Conflictuss.Networking
         [SerializeField] private float fireRate = 4.5f;
         [SerializeField] private float bulletSpawnOffset = 0.95f;
 
+        [Header("Mortar Ability (Right Click)")]
+        [Tooltip("Maximum firing range from the ball.")]
+        [SerializeField] private float mortarMaxRange = 100f;
+        [Tooltip("Channel / preparation time in seconds before firing.")]
+        [SerializeField] private float mortarChannelDuration = 3f;
+        [Tooltip("Time the mortar projectile spends in the air.")]
+        [SerializeField] private float mortarFlightDuration = 2.0f;
+        [Tooltip("Peak arc height of the mortar flight in world units.")]
+        [SerializeField] private float mortarArcHeight = 22f;
+        [Tooltip("Radius of the mortar explosion on the ground.")]
+        [SerializeField] private float mortarExplosionRadius = 6.0f;
+        [Tooltip("Damage dealt to players caught in the blast.")]
+        [SerializeField] private int mortarExplosionDamage = 4;
+        [Tooltip("Knockback impulse applied to players caught in the blast.")]
+        [SerializeField] private float mortarExplosionKnockback = 12f;
+        [Tooltip("Cooldown after firing before mortar can be channeled again.")]
+        [SerializeField] private float mortarCooldown = 3.5f;
+
+        [Header("Mortar Prefabs & Visuals")]
+        [SerializeField] private GameObject mortarProjectilePrefab;
+        [SerializeField] private GameObject mortarTargetIndicatorPrefab;
+        [SerializeField] private GameObject mortarExplosionPrefab;
+
+        [Header("Health & Damage")]
+        [Tooltip("Maximum health for this player.")]
+        [SerializeField] private int maxHealth = 10;
+        [SyncVar(hook = nameof(OnHealthChanged))]
+        private int currentHealth = 10;
+
+        [Header("Hit Feedback")]
+        [Tooltip("Dull red color flashed when struck by a bullet.")]
+        [SerializeField] private Color hitFlashColor = new Color(0.78f, 0.24f, 0.24f, 1f);
+        [Tooltip("Duration of the hit flash in seconds.")]
+        [SerializeField] private float hitFlashDuration = 0.14f;
+
         [Header("Visual Distinction")]
         [Tooltip("Renderer to tint based on local vs remote player.")]
         [SerializeField] private MeshRenderer ballRenderer;
@@ -71,6 +108,7 @@ namespace Conflictuss.Networking
 
         private Rigidbody rb;
         private NetworkRigidbodyReliable netRb;
+        private Coroutine flashCoroutine;
 
         // Local input state
         private Vector2 currentInput;
@@ -91,8 +129,34 @@ namespace Conflictuss.Networking
         [SyncVar] private Vector2 serverReceivedInput;
         private bool serverJumpRequested;
 
+        // Mortar Ability State
+        private bool isChannelingMortar = false;
+        private float nextMortarAvailableTime = 0f;
+        private float mortarChannelStartTime = 0f;
+        private Coroutine serverMortarRoutine;
+        private MortarTargetIndicator activeTargetIndicator;
+        private Vector3 channelLockedPosition;
+
+        // Double-tap break detection state (local owner)
+        [Header("Mortar Interrupt Settings")]
+        [Tooltip("Maximum delay between two taps to register as a double tap.")]
+        [SerializeField] private float doubleTapThreshold = 0.35f;
+
+        private float lastWPressTime = -10f;
+        private float lastAPressTime = -10f;
+        private float lastSPressTime = -10f;
+        private float lastDPressTime = -10f;
+        private float lastNormalFirePressTime = -10f;
+
         public NetworkControlMode ControlMode => controlMode;
         public Vector3 CurrentAimDirection => currentAimDirection;
+        public int MaxHealth => maxHealth;
+        public int CurrentHealth => currentHealth;
+        public bool IsChannelingMortar => isChannelingMortar;
+        public float MortarCooldownRemaining => Mathf.Max(0f, nextMortarAvailableTime - Time.time);
+
+        public event Action<int, int> OnHealthChangedEvent;
+        public event Action<bool, float> OnMortarChannelChanged;
 
         private void Awake()
         {
@@ -108,11 +172,21 @@ namespace Conflictuss.Networking
             {
                 aimPointer = GetComponentInChildren<FlatAimPointer>();
             }
+
+#if UNITY_EDITOR
+            if (mortarProjectilePrefab == null)
+                mortarProjectilePrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/MortarProjectile.prefab");
+            if (mortarTargetIndicatorPrefab == null)
+                mortarTargetIndicatorPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/MortarTargetIndicator.prefab");
+            if (mortarExplosionPrefab == null)
+                mortarExplosionPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/MortarExplosion.prefab");
+#endif
         }
 
         public override void OnStartServer()
         {
             base.OnStartServer();
+            currentHealth = maxHealth;
             Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, netId={netId}");
         }
 
@@ -131,6 +205,8 @@ namespace Conflictuss.Networking
                     aimPointer.SetAimAngle(syncAimAngle);
                 }
             }
+
+            OnHealthChangedEvent?.Invoke(currentHealth, maxHealth);
         }
 
         public override void OnStartLocalPlayer()
@@ -162,6 +238,185 @@ namespace Conflictuss.Networking
                 aimPointer.SetAimAngle(newAngle);
             }
         }
+
+        private void OnHealthChanged(int oldHealth, int newHealth)
+        {
+            OnHealthChangedEvent?.Invoke(newHealth, maxHealth);
+        }
+
+        public void TriggerHitFlash()
+        {
+            if (!gameObject.activeInHierarchy) return;
+
+            if (flashCoroutine != null)
+            {
+                StopCoroutine(flashCoroutine);
+            }
+            flashCoroutine = StartCoroutine(HitFlashRoutine());
+        }
+
+        private System.Collections.IEnumerator HitFlashRoutine()
+        {
+            SetBallColor(hitFlashColor);
+            yield return new WaitForSeconds(hitFlashDuration);
+            Color normalColor = isOwned ? localPlayerColor : remotePlayerColor;
+            SetBallColor(normalColor);
+            flashCoroutine = null;
+        }
+
+        #region Damage & Combat
+
+        /// <summary>
+        /// Server-authoritative damage handler.
+        /// Decrements health, applies physics knockback, flashes dull red, and manages elimination/respawn.
+        /// </summary>
+        [Server]
+        public void TakeDamage(int damage, Vector3 hitDirection, float knockback)
+        {
+            if (currentHealth <= 0) return;
+
+            currentHealth = Mathf.Max(0, currentHealth - damage);
+            Debug.Log($"[NetworkBallController] Ball netId={netId} took {damage} damage! Remaining HP: {currentHealth}/{maxHealth}");
+
+            // Knockback breaks channeling on server
+            if (knockback > 0.05f && isChannelingMortar)
+            {
+                CancelMortarChannel("Damaged / Knocked Back");
+            }
+
+            // In ServerAuthoritative mode, server simulates physics directly
+            if (controlMode == NetworkControlMode.ServerAuthoritative)
+            {
+                ApplyKnockback(hitDirection, knockback);
+            }
+
+            // Notify all clients to trigger dull red hit flash & local owner knockback in ClientAuthoritative mode
+            RpcOnDamaged(hitDirection, knockback, currentHealth);
+
+            if (currentHealth <= 0)
+            {
+                OnDeath();
+            }
+        }
+
+        [ClientRpc]
+        private void RpcOnDamaged(Vector3 hitDirection, float knockback, int newHealth)
+        {
+            // Flash dull red on all observing clients
+            TriggerHitFlash();
+
+            // Client-Authoritative: Owning client applies physics knockback locally
+            if (controlMode == NetworkControlMode.ClientAuthoritative && isOwned)
+            {
+                ApplyKnockback(hitDirection, knockback);
+            }
+        }
+
+        private void ApplyKnockback(Vector3 direction, float force)
+        {
+            if (rb == null || rb.isKinematic) return;
+
+            Vector3 flatDir = direction;
+            flatDir.y = 0f;
+            if (flatDir.sqrMagnitude > 0.001f)
+            {
+                flatDir.Normalize();
+            }
+            else
+            {
+                flatDir = transform.forward;
+            }
+
+            // Teeny bit knockback impulse with slight vertical pop for ground clearance
+            Vector3 impulse = flatDir * force + Vector3.up * (force * 0.16f);
+            rb.AddForce(impulse, ForceMode.Impulse);
+        }
+
+        [Server]
+        private void OnDeath()
+        {
+            Debug.Log($"[NetworkBallController] Player {netId} eliminated! Respawning...");
+
+            Transform spawn = null;
+            if (NetworkManager.singleton != null)
+            {
+                spawn = NetworkManager.singleton.GetStartPosition();
+            }
+
+            Vector3 respawnPos = spawn != null ? spawn.position : Vector3.up * 2f;
+            Quaternion respawnRot = spawn != null ? spawn.rotation : Quaternion.identity;
+
+            // Reset health to full
+            currentHealth = maxHealth;
+
+            // In ServerAuthoritative mode, reset server transform & physics
+            if (controlMode == NetworkControlMode.ServerAuthoritative)
+            {
+                if (rb != null)
+                {
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
+                transform.position = respawnPos;
+                transform.rotation = respawnRot;
+                if (netRb != null)
+                {
+                    netRb.ResetState();
+                }
+            }
+
+            if (serverMortarRoutine != null)
+            {
+                StopCoroutine(serverMortarRoutine);
+                serverMortarRoutine = null;
+            }
+            isChannelingMortar = false;
+
+            RpcRespawn(respawnPos, respawnRot);
+        }
+
+        [ClientRpc]
+        private void RpcRespawn(Vector3 newPos, Quaternion newRot)
+        {
+            if (flashCoroutine != null)
+            {
+                StopCoroutine(flashCoroutine);
+                flashCoroutine = null;
+            }
+
+            isChannelingMortar = false;
+            OnMortarChannelChanged?.Invoke(false, 0f);
+
+            if (activeTargetIndicator != null)
+            {
+                activeTargetIndicator.Dismiss();
+                activeTargetIndicator = null;
+            }
+
+            if (rb != null)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+
+            transform.position = newPos;
+            transform.rotation = newRot;
+
+            if (netRb != null)
+            {
+                netRb.ResetState();
+            }
+
+            Color normalColor = isOwned ? localPlayerColor : remotePlayerColor;
+            SetBallColor(normalColor);
+
+            if (isOwned && SmoothCameraFollow.Instance != null)
+            {
+                SmoothCameraFollow.Instance.SetTarget(transform, snapImmediately: true);
+            }
+        }
+
+        #endregion
 
         public override void OnStopLocalPlayer()
         {
@@ -209,6 +464,7 @@ namespace Conflictuss.Networking
             ReadInput();
             UpdateAim();
             CheckShooting();
+            CheckMortar();
 
             if (controlMode == NetworkControlMode.ServerAuthoritative)
             {
@@ -223,6 +479,12 @@ namespace Conflictuss.Networking
             Mouse mouse = Mouse.current;
             if (mouse != null)
             {
+                // If middle mouse is held to orbit/tilt camera, pause aim updating so crosshair doesn't drift
+                if (mouse.middleButton.isPressed)
+                {
+                    return;
+                }
+
                 Camera cam = Camera.main;
                 if (cam != null)
                 {
@@ -273,28 +535,192 @@ namespace Conflictuss.Networking
         {
             Keyboard keyboard = Keyboard.current;
             Mouse mouse = Mouse.current;
-            bool shootInput = false;
+            bool shootPressed = false;
+            bool shootHeld = false;
 
             // Space to shoot (or mouse left button)
-            if (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.spaceKey.isPressed))
+            if (keyboard != null)
             {
-                shootInput = true;
+                if (keyboard.spaceKey.wasPressedThisFrame) shootPressed = true;
+                if (keyboard.spaceKey.isPressed) shootHeld = true;
             }
-            if (mouse != null && (mouse.leftButton.wasPressedThisFrame || mouse.leftButton.isPressed))
+            if (mouse != null)
             {
-                shootInput = true;
+                if (mouse.leftButton.wasPressedThisFrame) shootPressed = true;
+                if (mouse.leftButton.isPressed) shootHeld = true;
             }
 
-            if (shootInput && Time.time >= nextFireTime)
+            // If channeling mortar: normal fire does NOT fire immediately; double-tapping it breaks channeling!
+            if (isChannelingMortar)
+            {
+                // Ignore key events within the first 0.15s after mortar initiation
+                if (Time.time - mortarChannelStartTime < 0.15f)
+                {
+                    return;
+                }
+
+                if (shootPressed)
+                {
+                    float timeSinceLastPress = Time.time - lastNormalFirePressTime;
+                    if (timeSinceLastPress > 0.05f && timeSinceLastPress <= doubleTapThreshold)
+                    {
+                        // Double-tapped normal fire while channeling -> break channel!
+                        Debug.Log("[NetworkBallController] Double-tapped normal fire! Mortar channel broken.");
+                        CmdBreakMortarChannel("Double-tapped Normal Fire");
+                        lastNormalFirePressTime = -10f;
+                    }
+                    else
+                    {
+                        lastNormalFirePressTime = Time.time;
+                    }
+                }
+                return;
+            }
+
+            // Normal firing when not channeling
+            if ((shootPressed || shootHeld) && Time.time >= nextFireTime)
             {
                 nextFireTime = Time.time + (1f / fireRate);
                 CmdFireBullet(currentAimDirection);
             }
         }
 
+        private void CheckMortar()
+        {
+            Mouse mouse = Mouse.current;
+            if (mouse == null) return;
+
+            // Right-click initiates mortar ability.
+            if (mouse.rightButton.wasPressedThisFrame)
+            {
+                if (isChannelingMortar)
+                {
+                    // Only break if at least 0.2s has passed since initiation
+                    if (Time.time - mortarChannelStartTime > 0.2f)
+                    {
+                        Debug.Log("[NetworkBallController] Right click pressed while channeling! Mortar channel broken.");
+                        CmdBreakMortarChannel("Right Click Pressed During Channel");
+                    }
+                    return;
+                }
+
+                if (Time.time < nextMortarAvailableTime) return;
+
+                Vector3 targetPoint = Vector3.zero;
+                bool hitValid = false;
+
+                Camera cam = Camera.main;
+                if (cam != null)
+                {
+                    Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
+                    // 1. Raycast against ground / environment geometry
+                    if (Physics.Raycast(ray, out RaycastHit hit, 500f, groundLayer))
+                    {
+                        targetPoint = hit.point;
+                        hitValid = true;
+                    }
+                    else
+                    {
+                        // 2. Fallback: Raycast against horizontal plane at player level
+                        Plane groundPlane = new Plane(Vector3.up, new Vector3(0f, transform.position.y, 0f));
+                        if (groundPlane.Raycast(ray, out float enter) && enter > 0f)
+                        {
+                            targetPoint = ray.GetPoint(enter);
+                            hitValid = true;
+                        }
+                    }
+                }
+
+                if (!hitValid) return;
+
+                // Clamp target within mortarMaxRange (default 100) from player ball
+                Vector3 offset = targetPoint - transform.position;
+                Vector3 horizontalOffset = new Vector3(offset.x, 0f, offset.z);
+                if (horizontalOffset.magnitude > mortarMaxRange)
+                {
+                    horizontalOffset = horizontalOffset.normalized * mortarMaxRange;
+                    targetPoint = new Vector3(transform.position.x + horizontalOffset.x, targetPoint.y, transform.position.z + horizontalOffset.z);
+                }
+
+                nextMortarAvailableTime = Time.time + mortarChannelDuration + mortarCooldown;
+                mortarChannelStartTime = Time.time;
+
+                // Stop ball velocities immediately for snappy local feel
+                if (rb != null && !rb.isKinematic)
+                {
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
+
+                // Reset double tap timers so previous movement keys don't trigger immediate break
+                lastWPressTime = -10f;
+                lastAPressTime = -10f;
+                lastSPressTime = -10f;
+                lastDPressTime = -10f;
+                lastNormalFirePressTime = -10f;
+
+                Debug.Log($"[NetworkBallController] Initiating mortar to {targetPoint}!");
+                CmdStartMortarChannel(targetPoint);
+            }
+        }
+
+        private void CheckMovementDoubleTapBreak()
+        {
+            // Do not break within first 0.15s of channel initiation
+            if (Time.time - mortarChannelStartTime < 0.15f) return;
+
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null) return;
+
+            bool doubleTapped = false;
+            float now = Time.time;
+
+            if (keyboard.wKey.wasPressedThisFrame || keyboard.upArrowKey.wasPressedThisFrame)
+            {
+                float diff = now - lastWPressTime;
+                if (diff > 0.05f && diff <= doubleTapThreshold) doubleTapped = true;
+                lastWPressTime = now;
+            }
+            if (keyboard.aKey.wasPressedThisFrame || keyboard.leftArrowKey.wasPressedThisFrame)
+            {
+                float diff = now - lastAPressTime;
+                if (diff > 0.05f && diff <= doubleTapThreshold) doubleTapped = true;
+                lastAPressTime = now;
+            }
+            if (keyboard.sKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame)
+            {
+                float diff = now - lastSPressTime;
+                if (diff > 0.05f && diff <= doubleTapThreshold) doubleTapped = true;
+                lastSPressTime = now;
+            }
+            if (keyboard.dKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame)
+            {
+                float diff = now - lastDPressTime;
+                if (diff > 0.05f && diff <= doubleTapThreshold) doubleTapped = true;
+                lastDPressTime = now;
+            }
+
+            if (doubleTapped)
+            {
+                Debug.Log("[NetworkBallController] Movement double-tapped! Mortar channel broken.");
+                CmdBreakMortarChannel("Double-tapped Movement");
+            }
+        }
+
         private void FixedUpdate()
         {
             CheckGrounded();
+
+            // When channeling mortar, immediately zero ball velocity so it remains frozen in place
+            if (isChannelingMortar)
+            {
+                if (rb != null && !rb.isKinematic)
+                {
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
+                return;
+            }
 
             if (controlMode == NetworkControlMode.ClientAuthoritative)
             {
@@ -318,6 +744,15 @@ namespace Conflictuss.Networking
 
         private void ReadInput()
         {
+            // If channeling mortar: lock ball movement completely and check for double-tap interrupts
+            if (isChannelingMortar)
+            {
+                currentInput = Vector2.zero;
+                jumpRequested = false;
+                CheckMovementDoubleTapBreak();
+                return;
+            }
+
             Vector2 input = Vector2.zero;
             Keyboard keyboard = Keyboard.current;
 
@@ -335,7 +770,39 @@ namespace Conflictuss.Networking
                 }
             }
 
-            currentInput = Vector2.ClampMagnitude(input, 1f);
+            Vector2 clamped = Vector2.ClampMagnitude(input, 1f);
+
+            if (cameraRelativeMovement && clamped.sqrMagnitude > 0.0001f)
+            {
+                Camera cam = Camera.main;
+                if (cam != null)
+                {
+                    Vector3 camFwd = cam.transform.forward;
+                    camFwd.y = 0f;
+                    Vector3 camRight = cam.transform.right;
+                    camRight.y = 0f;
+
+                    if (camFwd.sqrMagnitude > 0.001f && camRight.sqrMagnitude > 0.001f)
+                    {
+                        camFwd.Normalize();
+                        camRight.Normalize();
+                        Vector3 worldMove = camRight * clamped.x + camFwd * clamped.y;
+                        currentInput = new Vector2(worldMove.x, worldMove.z);
+                    }
+                    else
+                    {
+                        currentInput = clamped;
+                    }
+                }
+                else
+                {
+                    currentInput = clamped;
+                }
+            }
+            else
+            {
+                currentInput = clamped;
+            }
         }
 
         private void CheckGrounded()
@@ -424,6 +891,202 @@ namespace Conflictuss.Networking
             if (jump)
             {
                 serverJumpRequested = true;
+            }
+        }
+
+        [Command]
+        private void CmdStartMortarChannel(Vector3 targetPoint)
+        {
+            if (currentHealth <= 0) return;
+            // If already actively running a mortar coroutine on server, ignore
+            if (serverMortarRoutine != null) return;
+
+            // Server-authoritative range clamp (default 100)
+            Vector3 offset = targetPoint - transform.position;
+            Vector3 horizontalOffset = new Vector3(offset.x, 0f, offset.z);
+            if (horizontalOffset.magnitude > mortarMaxRange)
+            {
+                horizontalOffset = horizontalOffset.normalized * mortarMaxRange;
+                targetPoint = new Vector3(transform.position.x + horizontalOffset.x, targetPoint.y, transform.position.z + horizontalOffset.z);
+            }
+
+            isChannelingMortar = true;
+            channelLockedPosition = transform.position;
+
+            if (rb != null && !rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+
+            // Broadcast channel start to all clients (triggers indicator decal & charging effects)
+            RpcOnMortarChannelStarted(transform.position, targetPoint, mortarChannelDuration);
+
+            serverMortarRoutine = StartCoroutine(ServerMortarSequence(targetPoint));
+        }
+
+        [Server]
+        private System.Collections.IEnumerator ServerMortarSequence(Vector3 targetPoint)
+        {
+            // 1. Channeling / "get ready" phase for 3 seconds
+            yield return new WaitForSeconds(mortarChannelDuration);
+
+            isChannelingMortar = false;
+
+            // If player was eliminated while channeling, cancel the shot
+            if (currentHealth <= 0)
+            {
+                serverMortarRoutine = null;
+                yield break;
+            }
+
+            // 2. Launch mortar projectile along deterministic high arc
+            Vector3 launchPos = transform.position + Vector3.up * 0.75f;
+            RpcOnMortarFired(launchPos, targetPoint, mortarFlightDuration, mortarArcHeight);
+
+            // 3. Flight time
+            yield return new WaitForSeconds(mortarFlightDuration);
+
+            // 4. Server-authoritative explosion, damage & knockback
+            ServerExecuteMortarExplosion(targetPoint);
+
+            serverMortarRoutine = null;
+        }
+
+        [Server]
+        private void ServerExecuteMortarExplosion(Vector3 explosionPoint)
+        {
+            // Broadcast explosion VFX to all clients
+            RpcOnMortarExploded(explosionPoint, mortarExplosionRadius);
+
+            // Deal damage and knockback to all player balls within blast radius
+            Collider[] colliders = Physics.OverlapSphere(explosionPoint, mortarExplosionRadius);
+            var damagedPlayers = new System.Collections.Generic.HashSet<NetworkBallController>();
+
+            foreach (var col in colliders)
+            {
+                var targetBall = col.GetComponentInParent<NetworkBallController>();
+                if (targetBall != null && !damagedPlayers.Contains(targetBall))
+                {
+                    damagedPlayers.Add(targetBall);
+
+                    Vector3 knockDir = targetBall.transform.position - explosionPoint;
+                    knockDir.y = 0f;
+                    if (knockDir.sqrMagnitude < 0.001f)
+                    {
+                        knockDir = Vector3.forward;
+                    }
+                    else
+                    {
+                        knockDir.Normalize();
+                    }
+
+                    targetBall.TakeDamage(mortarExplosionDamage, knockDir, mortarExplosionKnockback);
+                    Debug.Log($"[NetworkBallController] Mortar blast struck {targetBall.gameObject.name} (netId={targetBall.netId}) for {mortarExplosionDamage} damage!");
+                }
+            }
+        }
+
+        [Command]
+        private void CmdBreakMortarChannel(string reason)
+        {
+            if (!isChannelingMortar) return;
+            CancelMortarChannel(reason);
+        }
+
+        [Server]
+        private void CancelMortarChannel(string reason)
+        {
+            if (!isChannelingMortar) return;
+
+            Debug.Log($"[NetworkBallController] Player {netId} mortar channel CANCELLED! Reason: {reason}");
+            isChannelingMortar = false;
+
+            if (serverMortarRoutine != null)
+            {
+                StopCoroutine(serverMortarRoutine);
+                serverMortarRoutine = null;
+            }
+
+            // Put mortar on a brief penalty cooldown so it cannot be immediately spammed
+            nextMortarAvailableTime = Time.time + 1.0f;
+
+            // Notify all clients to tear down ground reticle and overhead channeling bar
+            RpcOnMortarChannelCancelled();
+        }
+
+        [ClientRpc]
+        private void RpcOnMortarChannelCancelled()
+        {
+            isChannelingMortar = false;
+            OnMortarChannelChanged?.Invoke(false, 0f);
+
+            if (activeTargetIndicator != null)
+            {
+                activeTargetIndicator.Dismiss();
+                activeTargetIndicator = null;
+            }
+        }
+
+        [ClientRpc]
+        private void RpcOnMortarChannelStarted(Vector3 ballAnchorPos, Vector3 targetPoint, float channelDuration)
+        {
+            isChannelingMortar = true;
+            mortarChannelStartTime = Time.time;
+            channelLockedPosition = ballAnchorPos;
+            transform.position = ballAnchorPos;
+
+            if (rb != null && !rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+
+            OnMortarChannelChanged?.Invoke(true, channelDuration);
+
+            // Clean up any lingering indicator
+            if (activeTargetIndicator != null)
+            {
+                activeTargetIndicator.Dismiss();
+                activeTargetIndicator = null;
+            }
+
+            // Spawn ground target indicator at the locked-in cursor point
+            if (mortarTargetIndicatorPrefab != null)
+            {
+                GameObject indicatorObj = Instantiate(mortarTargetIndicatorPrefab, targetPoint, Quaternion.identity);
+                activeTargetIndicator = indicatorObj.GetComponent<MortarTargetIndicator>();
+                if (activeTargetIndicator != null)
+                {
+                    activeTargetIndicator.Setup(targetPoint, mortarExplosionRadius, channelDuration, mortarFlightDuration);
+                }
+            }
+        }
+
+        [ClientRpc]
+        private void RpcOnMortarFired(Vector3 launchPos, Vector3 targetPoint, float flightDuration, float arcHeight)
+        {
+            isChannelingMortar = false;
+            OnMortarChannelChanged?.Invoke(false, 0f);
+
+            // Spawn visual mortar projectile that travels along the high arc locally
+            if (mortarProjectilePrefab != null)
+            {
+                GameObject projObj = Instantiate(mortarProjectilePrefab, launchPos, Quaternion.identity);
+                var proj = projObj.GetComponent<MortarProjectile>();
+                if (proj != null)
+                {
+                    proj.Launch(launchPos, targetPoint, flightDuration, arcHeight, mortarExplosionPrefab);
+                }
+            }
+        }
+
+        [ClientRpc]
+        private void RpcOnMortarExploded(Vector3 explosionPoint, float radius)
+        {
+            if (mortarExplosionPrefab != null)
+            {
+                Instantiate(mortarExplosionPrefab, explosionPoint, Quaternion.identity);
             }
         }
 

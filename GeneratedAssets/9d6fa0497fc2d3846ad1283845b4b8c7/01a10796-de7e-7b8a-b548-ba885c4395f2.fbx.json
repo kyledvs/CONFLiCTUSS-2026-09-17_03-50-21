@@ -1,0 +1,23 @@
+{
+    "asset": "9d6fa0497fc2d3846ad1283845b4b8c7",
+    "fileName": "01a10796-de7e-7b8a-b548-ba885c4395f2.fbx",
+    "prompt": "low poly slanted angular rock cliff, dark fantasy rock crag, angular silhouette, sharp jagged edges",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "a15f263b37884534b846319576187c43",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

@@ -1,0 +1,23 @@
+{
+    "asset": "339b72113c68c0048bcd80dee5713c5a",
+    "fileName": "01a1079a-5d3a-7c2e-b6a2-b6a32e4933a1.fbx",
+    "prompt": "low poly compact angular boulder cluster, dark fantasy rock crag, angular silhouette, sharp jagged edges",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "54f361395fed1584095a4f8956e861d0",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

@@ -14,7 +14,8 @@ namespace Conflictuss.Networking
         [Header("Bullet Speed & Dynamics")]
         [SerializeField] private float speed = 30f;
         [SerializeField] private float lifetime = 3.5f;
-        [SerializeField] private float knockbackForce = 14f;
+        [SerializeField] private float knockbackForce = 3.5f;
+        [SerializeField] private int damage = 1;
 
         [Header("Visuals")]
         [SerializeField] private TrailRenderer trail;
@@ -78,16 +79,20 @@ namespace Conflictuss.Networking
                 return;
             }
 
+            // Ignore collisions with other projectiles
+            if (other.GetComponentInParent<NetworkBullet>() != null)
+            {
+                return;
+            }
+
             hasHit = true;
 
             // 2. Check if we hit another player ball
-            var targetRb = other.GetComponentInParent<Rigidbody>();
-            if (targetRb != null && otherIdentity != null && otherIdentity.netId != shooterNetId)
+            var targetBall = other.GetComponentInParent<NetworkBallController>();
+            if (targetBall != null && otherIdentity != null && otherIdentity.netId != shooterNetId)
             {
-                // Apply physics knockback impulse
-                Vector3 impulse = transform.forward * knockbackForce + Vector3.up * 1.5f;
-                targetRb.AddForce(impulse, ForceMode.Impulse);
-                Debug.Log($"[NetworkBullet] Hit {otherIdentity.name}! Knockback applied.");
+                targetBall.TakeDamage(damage, transform.forward, knockbackForce);
+                Debug.Log($"[NetworkBullet] Hit {otherIdentity.name}! Damage: {damage}, Knockback: {knockbackForce}");
             }
 
             // 3. Destroy for everyone on the server

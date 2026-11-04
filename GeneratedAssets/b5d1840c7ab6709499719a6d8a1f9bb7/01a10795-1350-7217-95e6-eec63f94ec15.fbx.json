@@ -1,0 +1,23 @@
+{
+    "asset": "b5d1840c7ab6709499719a6d8a1f9bb7",
+    "fileName": "01a10795-1350-7217-95e6-eec63f94ec15.fbx",
+    "prompt": "low poly rock cluster, dark fantasy jagged rock, angular silhouette, sharp edges",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "c5e22005108f97c4e8d8b51792255719",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

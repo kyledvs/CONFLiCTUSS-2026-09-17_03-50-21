@@ -1,0 +1,23 @@
+{
+    "asset": "269d151c3e6ff544d844c7bee770ea85",
+    "fileName": "01a10798-5a1e-7102-8dca-426c5576e51b.fbx",
+    "prompt": "low poly blocky basalt cliff rock formation, dark fantasy rock, angular silhouette, sharp jagged edges",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "79687263898d3b84489a874431d6e185",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

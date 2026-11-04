@@ -1,0 +1,23 @@
+{
+    "asset": "70f56d7dd00b5174b868158d19d2e66e",
+    "fileName": "01a10798-216f-77f3-bf6b-cc81bf85d2c0.fbx",
+    "prompt": "low poly angular twin rock formation, dark fantasy rock, angular silhouette, jagged edges",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "c7918ad74026f2740a8773df44c5765d",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

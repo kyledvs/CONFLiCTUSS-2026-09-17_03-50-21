@@ -1,0 +1,23 @@
+{
+    "asset": "2fb262ed0b7f9c1408eb4ff35cd2b95d",
+    "fileName": "01a10796-e03e-72bc-979a-51cbf8e96f46.fbx",
+    "prompt": "low poly multi-tiered boulder rock cluster, dark fantasy rock, angular silhouette, jagged edges",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "3f5b41a599551b540aa3b3a119a77bc3",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

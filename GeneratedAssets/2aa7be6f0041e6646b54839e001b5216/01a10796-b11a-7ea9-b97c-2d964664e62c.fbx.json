@@ -1,0 +1,23 @@
+{
+    "asset": "2aa7be6f0041e6646b54839e001b5216",
+    "fileName": "01a10796-b11a-7ea9-b97c-2d964664e62c.fbx",
+    "prompt": "low poly stepped jagged rock cliff, dark fantasy rock crag, angular silhouette, sharp edges",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "07fc4dee26a6a7e4e8dc3b6650d9a83b",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

@@ -1,0 +1,23 @@
+{
+    "asset": "02d33707f405497478b18bab97432e13",
+    "fileName": "01a10798-5ad6-7a69-9e15-8d0cab0c6f68.fbx",
+    "prompt": "low poly slanted stepped rock crag, dark fantasy rock formation, angular silhouette, sharp jagged edges",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "be024ed6497532244948154db850579f",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}
