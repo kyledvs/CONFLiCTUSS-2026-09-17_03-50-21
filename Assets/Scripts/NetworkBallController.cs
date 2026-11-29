@@ -107,6 +107,7 @@ namespace Conflictuss.Networking
         [SerializeField] private Color remotePlayerColor = new Color(1f, 0.45f, 0.15f, 1f); // Vibrant Orange
 
         private Rigidbody rb;
+        private RuneBallVisual runeVisual;
         private NetworkRigidbodyReliable netRb;
         private Coroutine flashCoroutine;
 
@@ -162,6 +163,7 @@ namespace Conflictuss.Networking
         {
             rb = GetComponent<Rigidbody>();
             netRb = GetComponent<NetworkRigidbodyReliable>();
+            runeVisual = GetComponent<RuneBallVisual>();
 
             if (ballRenderer == null)
             {
@@ -186,8 +188,11 @@ namespace Conflictuss.Networking
         public override void OnStartServer()
         {
             base.OnStartServer();
+            var affiliation = GetComponent<MinimapAffiliation>();
+            if (affiliation != null && !(Mirror.NetworkManager.singleton is TeamSpawnNetworkManager))
+                affiliation.SetTeam((int)CornerTeam.TopRight);
             currentHealth = maxHealth;
-            Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, netId={netId}");
+Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, netId={netId}");
         }
 
         public override void OnStartClient()
@@ -338,7 +343,11 @@ namespace Conflictuss.Networking
             Debug.Log($"[NetworkBallController] Player {netId} eliminated! Respawning...");
 
             Transform spawn = null;
-            if (NetworkManager.singleton != null)
+            if (Mirror.NetworkManager.singleton is TeamSpawnNetworkManager teamManager)
+            {
+                spawn = teamManager.GetPlayerStartPosition(connectionToClient);
+            }
+            else if (NetworkManager.singleton != null)
             {
                 spawn = NetworkManager.singleton.GetStartPosition();
             }
@@ -430,6 +439,11 @@ namespace Conflictuss.Networking
 
         private void SetBallColor(Color color)
         {
+            if (runeVisual != null)
+            {
+                runeVisual.SetColor(color);
+                return;
+            }
             if (ballRenderer != null)
             {
                 MaterialPropertyBlock block = new MaterialPropertyBlock();
