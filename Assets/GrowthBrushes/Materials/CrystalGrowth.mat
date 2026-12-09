@@ -26,19 +26,20 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _ColorStrength: 0.932
-    - _EdgeOpacity: 0.92
+    - _ColorStrength: 1
+    - _EdgeOpacity: 0.874
+    - _EmissionStrength: 0.06
     - _Faceted: 1
-    - _FresnelPower: 3.75
+    - _FresnelPower: 3.29
     - _GrainScale: 65
-    - _GrainStrength: 0.35
-    - _HighlightStrength: 1.374
-    - _HueOffset: 0.664
+    - _GrainStrength: 0.197
+    - _HighlightStrength: 2
+    - _HueOffset: 0.592
     - _HueShift: 1.248
-    - _Opacity: 0.82
-    - _ReflectionStrength: 0.624
+    - _Opacity: 0.54
+    - _ReflectionStrength: 0.14
     - _Saturation: 1
-    - _Smoothness: 0.72
+    - _Smoothness: 0.702
     m_Colors:
     - _BaseTint: {r: 0.1509434, g: 0.1509434, b: 0.1509434, a: 1}
   m_BuildTextureStacks: []

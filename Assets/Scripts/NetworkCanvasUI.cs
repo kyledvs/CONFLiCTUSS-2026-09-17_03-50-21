@@ -80,6 +80,10 @@ namespace Conflictuss.Networking
         private bool isFetchingPublicIp = false;
         private Coroutine publicIpCoroutine;
         private Coroutine copyFeedbackCoroutine;
+        private GameObject matchStatusPanel;
+        private Text matchStatusText;
+
+        public bool IsEliminatedSpectator { get; private set; }
 
         private class DiscoveredServerEntry
         {
@@ -505,7 +509,9 @@ namespace Conflictuss.Networking
 
             if (NetworkServer.active && NetworkClient.isConnected)
             {
-                manager.StopHost();
+                if (IsEliminatedSpectator || (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished))
+                    manager.StopClient();
+                else manager.StopHost();
             }
             else if (NetworkClient.isConnected || NetworkClient.active)
             {
@@ -521,6 +527,66 @@ namespace Conflictuss.Networking
             {
                 StartLanDiscovery();
             }
+        }
+
+        public void ShowTeamEliminated()
+        {
+            IsEliminatedSpectator = true;
+            EnsureMatchStatusOverlay();
+            matchStatusText.text = "YOUR TEAM HAS BEEN ELIMINATED\nSPECTATING THE REMAINING MATCH";
+            matchStatusPanel.SetActive(true);
+        }
+
+        public void ShowMatchWinner(string teamName)
+        {
+            EnsureMatchStatusOverlay();
+            matchStatusText.text = $"TEAM {teamName.ToUpperInvariant()} IS VICTORIOUS";
+            matchStatusPanel.SetActive(true);
+        }
+
+        public void HideMatchStatus()
+        {
+            if (matchStatusPanel != null) matchStatusPanel.SetActive(false);
+        }
+
+        public void ResetMatchStatus()
+        {
+            IsEliminatedSpectator = false;
+            HideMatchStatus();
+        }
+
+        private void EnsureMatchStatusOverlay()
+        {
+            if (matchStatusPanel != null) return;
+
+            matchStatusPanel = new GameObject("MatchStatusOverlay", typeof(RectTransform), typeof(Image));
+            matchStatusPanel.transform.SetParent(transform, false);
+            matchStatusPanel.transform.SetAsLastSibling();
+            var panelRect = (RectTransform)matchStatusPanel.transform;
+            panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.anchoredPosition = Vector2.zero;
+            panelRect.sizeDelta = new Vector2(920f, 190f);
+            var background = matchStatusPanel.GetComponent<Image>();
+            background.color = new Color(0.025f, 0.04f, 0.065f, 0.9f);
+            background.raycastTarget = false;
+
+            var textObject = new GameObject("Message", typeof(RectTransform), typeof(Text));
+            textObject.transform.SetParent(matchStatusPanel.transform, false);
+            var textRect = (RectTransform)textObject.transform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(28f, 18f);
+            textRect.offsetMax = new Vector2(-28f, -18f);
+            matchStatusText = textObject.GetComponent<Text>();
+            if (hudStatusText != null) matchStatusText.font = hudStatusText.font;
+            matchStatusText.fontSize = 42;
+            matchStatusText.fontStyle = FontStyle.Bold;
+            matchStatusText.alignment = TextAnchor.MiddleCenter;
+            matchStatusText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            matchStatusText.verticalOverflow = VerticalWrapMode.Overflow;
+            matchStatusText.color = Color.white;
+            matchStatusText.raycastTarget = false;
+            matchStatusPanel.SetActive(false);
         }
 
         public void OnCopyAddressClicked()
@@ -575,6 +641,8 @@ namespace Conflictuss.Networking
                 manager = NetworkManager.singleton;
                 if (manager == null) return;
             }
+
+            if (!NetworkClient.active && (!NetworkServer.active || IsEliminatedSpectator)) ResetMatchStatus();
 
             bool isActive = NetworkServer.active || NetworkClient.active;
 

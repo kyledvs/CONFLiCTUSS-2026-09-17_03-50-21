@@ -299,7 +299,7 @@ MonoBehaviour:
   speed: 100
   lifetime: 3.5
   knockbackForce: 3.5
-  damage: 1
+  damage: 5
   trail: {fileID: 0}
 --- !u!108 &-9025980116059507444
 Light:

@@ -90,9 +90,17 @@ namespace Conflictuss.Networking
 
         [Header("Health & Damage")]
         [Tooltip("Maximum health for this player.")]
-        [SerializeField] private int maxHealth = 10;
+        [SerializeField] private int maxHealth = 50;
+        [SerializeField, Min(0)] private int armour = 2;
+        [SyncVar] private int kills;
         [SyncVar(hook = nameof(OnHealthChanged))]
-        private int currentHealth = 10;
+        private int currentHealth = 50;
+
+        [Header("Coin")]
+        [SerializeField, Min(0.1f)] private float passiveCoinInterval = 5f;
+        [SerializeField, Min(0)] private int eliminationCoinReward = 20;
+        [SyncVar] private int coins;
+        private double nextCoinTime;
 
         [Header("Hit Feedback")]
         [Tooltip("Dull red color flashed when struck by a bullet.")]
@@ -153,6 +161,9 @@ namespace Conflictuss.Networking
         public Vector3 CurrentAimDirection => currentAimDirection;
         public int MaxHealth => maxHealth;
         public int CurrentHealth => currentHealth;
+        public int Armour => armour;
+        public int Kills => kills;
+        public int Coins => coins;
         public bool IsChannelingMortar => isChannelingMortar;
         public float MortarCooldownRemaining => Mathf.Max(0f, nextMortarAvailableTime - Time.time);
 
@@ -192,6 +203,8 @@ namespace Conflictuss.Networking
             if (affiliation != null && !(Mirror.NetworkManager.singleton is TeamSpawnNetworkManager))
                 affiliation.SetTeam((int)CornerTeam.TopRight);
             currentHealth = maxHealth;
+            coins = 0;
+            nextCoinTime = Mirror.NetworkTime.time + Math.Max(0.1, passiveCoinInterval);
 Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, netId={netId}");
         }
 
@@ -218,6 +231,7 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
         {
             base.OnStartLocalPlayer();
             Debug.Log($"[NetworkBallController] OnStartLocalPlayer called for {gameObject.name}, netId={netId}");
+            if (NetworkCanvasUI.Instance != null) NetworkCanvasUI.Instance.ResetMatchStatus();
 
             // Lock camera onto this player immediately
             if (SmoothCameraFollow.Instance != null)
@@ -231,6 +245,8 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
             {
                 aimPointer.SetColor(localPlayerColor);
             }
+
+            TeamMatchState.Instance?.HandleLocalPlayerSpawned(this);
 
             // Configure NetworkRigidbody sync direction based on authority mode
             ApplyNetworkAuthorityMode();
@@ -276,12 +292,13 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
         /// Decrements health, applies physics knockback, flashes dull red, and manages elimination/respawn.
         /// </summary>
         [Server]
-        public void TakeDamage(int damage, Vector3 hitDirection, float knockback)
+        public void TakeDamage(int damage, Vector3 hitDirection, float knockback, uint attackerNetId = 0)
         {
             if (currentHealth <= 0) return;
 
-            currentHealth = Mathf.Max(0, currentHealth - damage);
-            Debug.Log($"[NetworkBallController] Ball netId={netId} took {damage} damage! Remaining HP: {currentHealth}/{maxHealth}");
+            int effectiveDamage = Mathf.Max(0, damage - Mathf.Max(0, armour));
+            currentHealth = Mathf.Max(0, currentHealth - effectiveDamage);
+            Debug.Log($"[NetworkBallController] Ball netId={netId} took {effectiveDamage} damage! Remaining HP: {currentHealth}/{maxHealth}");
 
             // Knockback breaks channeling on server
             if (knockback > 0.05f && isChannelingMortar)
@@ -300,6 +317,17 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
 
             if (currentHealth <= 0)
             {
+                if (attackerNetId != 0 && attackerNetId != netId &&
+                    Mirror.NetworkServer.spawned.TryGetValue(attackerNetId, out var attackerIdentity))
+                {
+                    var killer = attackerIdentity.GetComponent<NetworkBallController>();
+                    var killerTeam = attackerIdentity.GetComponent<MinimapAffiliation>();
+                    if (killer != null && !MinimapAffiliation.IsFriendlyTo(transform, killerTeam != null ? killerTeam.TeamId : -1))
+                    {
+                        killer.kills++;
+                        killer.RewardElimination();
+                    }
+                }
                 OnDeath();
             }
         }
@@ -470,8 +498,29 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
             }
         }
 
+        [Server]
+        public void RewardElimination()
+        {
+            AddCoins(eliminationCoinReward);
+        }
+
+        [Server]
+        private void AddCoins(int amount)
+        {
+            if (amount <= 0) return;
+            coins = (int)Math.Min(int.MaxValue, (long)coins + amount);
+        }
+
         private void Update()
         {
+            if (isServer && Mirror.NetworkTime.time >= nextCoinTime)
+            {
+                double interval = Math.Max(0.1, passiveCoinInterval);
+                double ticks = Math.Floor((Mirror.NetworkTime.time - nextCoinTime) / interval) + 1;
+                AddCoins((int)Math.Min(int.MaxValue, ticks));
+                nextCoinTime += ticks * interval;
+            }
+
             // Only the owning client samples hardware input
             if (!isOwned) return;
 
@@ -976,9 +1025,17 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
             // Deal damage and knockback to all player balls within blast radius
             Collider[] colliders = Physics.OverlapSphere(explosionPoint, mortarExplosionRadius);
             var damagedPlayers = new System.Collections.Generic.HashSet<NetworkBallController>();
+            var damagedTowers = new System.Collections.Generic.HashSet<ArcaneTower>();
+            var damagedUnits = new System.Collections.Generic.HashSet<ArcaneTargetHealth>();
 
             foreach (var col in colliders)
             {
+                var tower = col.GetComponentInParent<ArcaneTower>();
+                var hitbox = col.GetComponentInParent<TowerHitbox>();
+                if (tower == null && hitbox != null) tower = hitbox.Tower;
+                if (tower != null && damagedTowers.Add(tower)) tower.TakeDamage(mortarExplosionDamage, netId);
+                var unit = col.GetComponentInParent<ArcaneTargetHealth>();
+                if (unit != null && damagedUnits.Add(unit)) unit.TakeDamage(mortarExplosionDamage);
                 var targetBall = col.GetComponentInParent<NetworkBallController>();
                 if (targetBall != null && !damagedPlayers.Contains(targetBall))
                 {
@@ -995,7 +1052,7 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
                         knockDir.Normalize();
                     }
 
-                    targetBall.TakeDamage(mortarExplosionDamage, knockDir, mortarExplosionKnockback);
+                    targetBall.TakeDamage(mortarExplosionDamage, knockDir, mortarExplosionKnockback, netId);
                     Debug.Log($"[NetworkBallController] Mortar blast struck {targetBall.gameObject.name} (netId={targetBall.netId}) for {mortarExplosionDamage} damage!");
                 }
             }

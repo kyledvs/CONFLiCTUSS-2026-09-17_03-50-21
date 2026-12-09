@@ -27,6 +27,7 @@ namespace Conflictuss.Networking
             public Mirror.NetworkIdentity Identity;
             public NetworkBallController Player;
             public ArcaneTargetHealth Unit;
+            public ArcaneTower Tower;
             public MinimapAffiliation Affiliation;
             public UnityEngine.UI.Image Image;
         }
@@ -114,7 +115,7 @@ namespace Conflictuss.Networking
                 var image = dot.GetComponent<UnityEngine.UI.Image>();
                 image.sprite = dotSprite;
                 image.raycastTarget = false;
-                markers.Add(pair.Key, new Marker { Identity = pair.Value, Player = player, Unit = unit, Affiliation = affiliation, Image = image });
+                markers.Add(pair.Key, new Marker { Identity = pair.Value, Player = player, Unit = unit, Tower = pair.Value.GetComponent<ArcaneTower>(), Affiliation = affiliation, Image = image });
             }
 
             removedIds.Clear();
@@ -131,7 +132,7 @@ namespace Conflictuss.Networking
         {
             if (marker.Identity == null) { marker.Image.enabled = false; return; }
             Vector3 viewport = mapCamera.WorldToViewportPoint(marker.Identity.transform.position);
-            bool alive = (marker.Player == null || marker.Player.CurrentHealth > 0) && (marker.Unit == null || marker.Unit.CurrentHealth > 0);
+            bool alive = (marker.Player == null || marker.Player.CurrentHealth > 0) && (marker.Unit == null || marker.Unit.CurrentHealth > 0) && (marker.Tower == null || !marker.Tower.IsDestroyed);
             marker.Image.enabled = alive && marker.Identity.gameObject.activeInHierarchy && viewport.z > 0f && viewport.x >= 0f && viewport.x <= 1f && viewport.y >= 0f && viewport.y <= 1f;
             if (!marker.Image.enabled) return;
 

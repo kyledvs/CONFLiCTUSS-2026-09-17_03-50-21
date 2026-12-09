@@ -10,7 +10,7 @@ namespace Conflictuss.Networking
         [SerializeField] private float turnSpeed = 720f;
         [SerializeField] private float lifetime = 5f;
         [SerializeField] private float hitRadius = 0.3f;
-        [SerializeField] private int damage = 1;
+        [SerializeField] private int damage = 6;
         private Transform target;
         private int firingTeam = -1;
         private float age;
@@ -38,6 +38,10 @@ namespace Conflictuss.Networking
             for (int i = 0; i < count; i++)
             {
                 var collider = hits[i].collider;
+                var hitbox = collider.GetComponentInParent<TowerHitbox>();
+                if (hitbox != null && hitbox.Tower != null && MinimapAffiliation.IsFriendlyTo(hitbox.Tower.transform, firingTeam)) continue;
+                var owner = collider.GetComponentInParent<BaseTeam>();
+                if (owner != null && owner.TeamId == firingTeam) continue;
                 if (collider.GetComponentInParent<ArcaneProjectile>() != null || MinimapAffiliation.IsFriendlyTo(collider.transform, firingTeam)) continue;
                 if (hits[i].distance < distance) { distance = hits[i].distance; closest = collider; }
 }
@@ -47,6 +51,13 @@ namespace Conflictuss.Networking
                 var npc = closest.GetComponentInParent<ArcaneTargetHealth>();
                 if (player != null) player.TakeDamage(damage, transform.forward, 0f);
                 else if (npc != null) npc.TakeDamage(damage);
+                else
+                {
+                    var tower = closest.GetComponentInParent<ArcaneTower>();
+                    var hitbox = closest.GetComponentInParent<TowerHitbox>();
+                    if (tower == null && hitbox != null) tower = hitbox.Tower;
+                    if (tower != null) tower.TakeDamage(damage);
+                }
                 Mirror.NetworkServer.Destroy(gameObject);
                 return;
             }

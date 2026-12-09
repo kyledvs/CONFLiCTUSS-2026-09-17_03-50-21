@@ -82,6 +82,7 @@ namespace Conflictuss.Networking
 
         private Vector3 currentVelocity = Vector3.zero;
         private bool isOrbiting = false;
+        private bool stationarySpectatorView;
 
         // Default reset snapshot
         private float defaultYaw;
@@ -162,6 +163,7 @@ namespace Conflictuss.Networking
         /// </summary>
         public void SetTarget(Transform newTarget, bool snapImmediately = false)
         {
+            stationarySpectatorView = false;
             target = newTarget;
             if (target != null && snapImmediately)
             {
@@ -181,6 +183,34 @@ namespace Conflictuss.Networking
         public void ClearTarget()
         {
             target = null;
+        }
+
+        public void SetSpectatorOverview()
+        {
+            target = null;
+            stationarySpectatorView = true;
+            UnlockCursorIfNeeded();
+
+            Camera camera = GetComponent<Camera>();
+            BaseTeam[] teams = FindObjectsByType<BaseTeam>(FindObjectsInactive.Include);
+            Vector3 center = new Vector3(0f, 0f, 100f);
+            float halfWidth = 135f;
+            float halfDepth = 135f;
+            if (teams.Length > 0)
+            {
+                Bounds bounds = new Bounds(teams[0].transform.position, Vector3.zero);
+                foreach (BaseTeam team in teams) bounds.Encapsulate(team.transform.position);
+                center = bounds.center;
+                halfWidth = bounds.extents.x + 30f;
+                halfDepth = bounds.extents.z + 30f;
+            }
+
+            float aspect = camera.aspect > 0f ? camera.aspect : 1f;
+            float requiredHalfHeight = Mathf.Max(halfDepth, halfWidth / aspect);
+            float distance = requiredHalfHeight / Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            transform.position = center + Vector3.up * distance;
+            transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+            currentVelocity = Vector3.zero;
         }
 
         /// <summary>
@@ -248,6 +278,7 @@ namespace Conflictuss.Networking
 
         private void LateUpdate()
         {
+            if (stationarySpectatorView) return;
             HandleInput();
 
             if (target == null) return;

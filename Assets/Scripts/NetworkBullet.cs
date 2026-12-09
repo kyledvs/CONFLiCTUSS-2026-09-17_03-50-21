@@ -15,7 +15,7 @@ namespace Conflictuss.Networking
         [SerializeField] private float speed = 30f;
         [SerializeField] private float lifetime = 3.5f;
         [SerializeField] private float knockbackForce = 3.5f;
-        [SerializeField] private int damage = 1;
+        [SerializeField] private int damage = 5;
 
         [Header("Visuals")]
         [SerializeField] private TrailRenderer trail;
@@ -91,8 +91,17 @@ namespace Conflictuss.Networking
             var targetBall = other.GetComponentInParent<NetworkBallController>();
             if (targetBall != null && otherIdentity != null && otherIdentity.netId != shooterNetId)
             {
-                targetBall.TakeDamage(damage, transform.forward, knockbackForce);
+                targetBall.TakeDamage(damage, transform.forward, knockbackForce, shooterNetId);
                 Debug.Log($"[NetworkBullet] Hit {otherIdentity.name}! Damage: {damage}, Knockback: {knockbackForce}");
+            }
+            else
+            {
+                var tower = other.GetComponentInParent<ArcaneTower>();
+                var hitbox = other.GetComponentInParent<TowerHitbox>();
+                if (tower == null && hitbox != null) tower = hitbox.Tower;
+                var unit = other.GetComponentInParent<ArcaneTargetHealth>();
+                if (tower != null) tower.TakeDamage(damage, shooterNetId);
+                else if (unit != null) unit.TakeDamage(damage);
             }
 
             // 3. Destroy for everyone on the server

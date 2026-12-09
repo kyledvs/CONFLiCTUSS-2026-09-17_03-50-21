@@ -7,12 +7,14 @@ Shader "CONFLiCTUSS/Iridescent Crystal"
         _EdgeOpacity ("Grazing Angle Opacity", Range(0, 1)) = 0.32
         _ColorStrength ("Iridescent Tint Strength", Range(0, 1)) = 0.75
         _HueOffset ("Hue Offset", Range(0, 1)) = 0.42
-        _HueShift ("Angular Hue Travel", Range(0, 2)) = 0.85
+        _HueShift ("Angular Hue Travel", Range(-1, 2)) = 0.85
+        _HueBias ("Red-Dominant Hue Bias", Range(0, 0.85)) = 0
         _Saturation ("Colour Saturation", Range(0, 1)) = 0.8
         _FresnelPower ("Edge Falloff", Range(0.5, 8)) = 3
         _ReflectionStrength ("Environment Reflection", Range(0, 2)) = 0.6
         _Smoothness ("Smoothness", Range(0, 1)) = 0.94
         _HighlightStrength ("Light Highlight Strength", Range(0, 2)) = 0.75
+        _EmissionStrength ("Emission Strength", Range(0, 4)) = 0
         _GrainStrength ("Surface Grit", Range(0, 1)) = 0
         _GrainScale ("Grain Density (Object Space)", Range(1, 200)) = 65
         [Toggle] _Faceted ("Flat Polygon Faces", Float) = 1
@@ -47,8 +49,8 @@ Shader "CONFLiCTUSS/Iridescent Crystal"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseTint;
                 float _Opacity, _EdgeOpacity, _ColorStrength, _HueOffset;
-                float _HueShift, _Saturation, _FresnelPower, _ReflectionStrength;
-                float _Smoothness, _HighlightStrength, _Faceted;
+                float _HueShift, _HueBias, _Saturation, _FresnelPower, _ReflectionStrength;
+                float _Smoothness, _HighlightStrength, _EmissionStrength, _Faceted;
                 float _GrainStrength, _GrainScale;
             CBUFFER_END
 
@@ -116,7 +118,8 @@ UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 // Thin-film-inspired optical path: colour changes with angle, not time or UVs.
                 float opticalPath = sqrt(max(0.0, 1 - (1 - ndv * ndv) / (1.45 * 1.45)));
                 float angularTravel = (1 - opticalPath) / (1 - sqrt(1 - 1 / (1.45 * 1.45)));
-                half3 spectrum = HueColour(_HueOffset + angularTravel * _HueShift);
+                float hueTravel = _HueBias > 0 ? smoothstep(_HueBias, 1.0, angularTravel) : angularTravel;
+                half3 spectrum = HueColour(_HueOffset + hueTravel * _HueShift);
                 // Object-space grain stays attached to the crystal as it moves.
                 float3 grainPosition = TransformWorldToObject(input.positionWS) * _GrainScale;
                 float3 grainCell = floor(grainPosition);
@@ -162,6 +165,7 @@ UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 half reflectionVisibility = saturate(max(illumination.r, max(illumination.g, illumination.b)));
                 colour += reflection * reflectedTint * fresnel * _ReflectionStrength * reflectionVisibility;
                 colour += highlights * fresnel * _HighlightStrength;
+                colour += spectrum * (_EmissionStrength * alpha);
                 // Keep physical opacity: in darkness the surface is black, not invisible glass.
                 return half4(colour, alpha);
 }

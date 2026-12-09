@@ -51,7 +51,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Mirror::Mirror.NetworkIdentity
   sceneId: 0
-  _assetId: 208761652
+  _assetId: 0
   serverOnly: 0
   visibility: 0
   hasSpawned: 0
@@ -110,7 +110,7 @@ MonoBehaviour:
   turnSpeed: 800
   lifetime: 5
   hitRadius: 0.3
-  damage: 1
+  damage: 8
 --- !u!108 &7950720357566172864
 Light:
   m_ObjectHideFlags: 0

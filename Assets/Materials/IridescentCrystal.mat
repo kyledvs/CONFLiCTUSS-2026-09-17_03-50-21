@@ -28,6 +28,7 @@ Material:
     m_Floats:
     - _ColorStrength: 0.932
     - _EdgeOpacity: 0.776
+    - _EmissionStrength: 1.5
     - _Faceted: 1
     - _FresnelPower: 3.75
     - _GrainScale: 65
