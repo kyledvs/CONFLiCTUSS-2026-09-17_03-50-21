@@ -104,7 +104,7 @@ MeshRenderer:
   m_Materials:
   - {fileID: 2100000, guid: a6a9806bd77c0034eb5ad9cea4ba9060, type: 2}
   - {fileID: 2100000, guid: 2bf68074311ce994f888a7f9c19c0afb, type: 2}
-  - {fileID: 2100000, guid: dc4000602b504d84e9ea5bc3da63f65a, type: 2}
+  - {fileID: 2100000, guid: 1f460cc664c43c741b86910b707f1b13, type: 2}
   - {fileID: 2100000, guid: 2d0212da0f719dd4380c8bf7d9a34592, type: 2}
   - {fileID: 2100000, guid: e7ea521dec5983740a3ce0813905305d, type: 2}
   - {fileID: 2100000, guid: 85d94328ee2f5f048a4291a61ba33f59, type: 2}
@@ -345,6 +345,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1024009164862330742, guid: 78a9e4916207b904f8ee6e7ec68fe77b, type: 3}
       propertyPath: InitialModule.startSize.minMaxState
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1024009164862330742, guid: 78a9e4916207b904f8ee6e7ec68fe77b, type: 3}
+      propertyPath: InitialModule.startSizeY.minMaxState
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1024009164862330742, guid: 78a9e4916207b904f8ee6e7ec68fe77b, type: 3}
+      propertyPath: InitialModule.startSizeZ.minMaxState
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1024009164862330742, guid: 78a9e4916207b904f8ee6e7ec68fe77b, type: 3}
@@ -725,6 +733,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1024009164862330742, guid: 78a9e4916207b904f8ee6e7ec68fe77b, type: 3}
       propertyPath: InitialModule.startSize.minMaxState
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1024009164862330742, guid: 78a9e4916207b904f8ee6e7ec68fe77b, type: 3}
+      propertyPath: InitialModule.startSizeY.minMaxState
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1024009164862330742, guid: 78a9e4916207b904f8ee6e7ec68fe77b, type: 3}
+      propertyPath: InitialModule.startSizeZ.minMaxState
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1024009164862330742, guid: 78a9e4916207b904f8ee6e7ec68fe77b, type: 3}
