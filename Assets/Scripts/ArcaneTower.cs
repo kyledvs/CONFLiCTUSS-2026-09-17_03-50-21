@@ -57,7 +57,7 @@ namespace Conflictuss.Networking
         [Mirror.Server]
         public void TakeDamage(int damage, uint attackerNetId = 0)
         {
-            if (IsDestroyed) return;
+            if (IsDestroyed || (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished)) return;
             currentHealth = Mathf.Max(0, currentHealth - Mathf.Max(0, damage - Mathf.Max(0, armour)));
             if (IsDestroyed && attackerNetId != 0 && Mirror.NetworkServer.spawned.TryGetValue(attackerNetId, out var attackerIdentity))
             {
@@ -70,6 +70,14 @@ namespace Conflictuss.Networking
         }
 
         private void OnHealthChanged(int oldHealth, int newHealth) => RefreshDamageVisuals();
+
+        [Mirror.Server]
+        public void ResetForMatch()
+        {
+            currentHealth = maxHealth;
+            nextShot = 0f;
+            RefreshDamageVisuals();
+        }
 
         private void RefreshDamageVisuals()
         {
@@ -95,7 +103,8 @@ namespace Conflictuss.Networking
         [Mirror.ServerCallback]
         private void Update()
         {
-            if (IsDestroyed || Time.time < nextShot || projectilePrefab == null) return;
+            if (IsDestroyed || (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished) ||
+                Time.time < nextShot || projectilePrefab == null) return;
             nextShot = Time.time + fireInterval;
             int count;
             while (true)

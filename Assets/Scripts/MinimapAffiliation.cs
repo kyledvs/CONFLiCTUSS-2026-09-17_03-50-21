@@ -26,9 +26,12 @@ namespace Conflictuss.Networking
         {
             if (target == null) return false;
             var affiliation = target.GetComponentInParent<MinimapAffiliation>();
-            return affiliation != null &&
+            if (affiliation != null &&
                 ((sourceTeam >= 0 && affiliation.TeamId == sourceTeam) ||
-                 (affiliation.TeamId < 0 && affiliation.FriendlyUnit));
+                 (affiliation.TeamId < 0 && affiliation.FriendlyUnit)))
+                return true;
+            var owner = target.GetComponentInParent<BaseTeam>();
+            return sourceTeam >= 0 && owner != null && owner.TeamId == sourceTeam;
         }
 
         [Mirror.Server]

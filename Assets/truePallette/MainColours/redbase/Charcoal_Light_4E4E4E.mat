@@ -86,8 +86,10 @@ Material:
     - _DstBlendAlpha: 0
     - _GlossinessSource: 0
     - _QueueOffset: 0
+    - _ReceiveFog: 1
     - _ReceiveShadows: 1
     - _SampleGI: 0
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _Shininess: 0
     - _Smoothness: 0
     - _SmoothnessSource: 0
@@ -99,8 +101,8 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.30588233, g: 0.30588233, b: 0.30588233, a: 1}
-    - _Color: {r: 0.3058823, g: 0.3058823, b: 0.3058823, a: 1}
+    - _BaseColor: {r: 0.18964703, g: 0.27529407, b: 0.33647054, a: 1}
+    - _Color: {r: 0.18964699, g: 0.27529404, b: 0.3364705, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _SpecColor: {r: 0, g: 0, b: 0, a: 0}
   m_BuildTextureStacks: []

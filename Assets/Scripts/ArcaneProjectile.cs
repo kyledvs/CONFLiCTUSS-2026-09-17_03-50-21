@@ -22,6 +22,11 @@ namespace Conflictuss.Networking
         [Mirror.ServerCallback]
         private void FixedUpdate()
         {
+            if (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished)
+            {
+                Mirror.NetworkServer.Destroy(gameObject);
+                return;
+            }
             age += Time.fixedDeltaTime;
             if (target == null || age >= lifetime || MinimapAffiliation.IsFriendlyTo(target, firingTeam)) { Mirror.NetworkServer.Destroy(gameObject); return; }
             if (age >= launchDuration)

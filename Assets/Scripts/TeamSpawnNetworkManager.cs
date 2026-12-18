@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -15,13 +14,13 @@ namespace Conflictuss.Networking
         [SerializeField] private Transform[] teamSpawns = new Transform[PlayerLimit];
 
         private readonly Dictionary<int, int> assignedSlots = new Dictionary<int, int>();
-        private bool winnerCheckScheduled;
+        private readonly HashSet<Mirror.NetworkIdentity> destroyedSceneObjects = new HashSet<Mirror.NetworkIdentity>();
         public int AssignedPlayerCount => assignedSlots.Count;
 
         public override void OnStartServer()
         {
             assignedSlots.Clear();
-            winnerCheckScheduled = false;
+            destroyedSceneObjects.Clear();
             maxConnections = PlayerLimit;
             base.OnStartServer();
         }
@@ -38,7 +37,14 @@ namespace Conflictuss.Networking
             TeamMatchState matchState = TeamMatchState.Instance;
             if (matchState != null && matchState.IsMatchFinished)
             {
-                conn.Disconnect();
+                if (!conn.isReady)
+                {
+                    Debug.LogWarning("Cannot join the match lobby before the connection is ready.", this);
+                    return;
+                }
+                conn.Send(new Mirror.ObjectSpawnStartedMessage());
+                Mirror.NetworkServer.RebuildObservers(matchState.netIdentity, true);
+                conn.Send(new Mirror.ObjectSpawnFinishedMessage());
                 return;
             }
             if (teamSpawns == null || teamSpawns.Length != PlayerLimit || playerPrefab == null)
@@ -70,11 +76,16 @@ namespace Conflictuss.Networking
             int index = bestTeam * PlayersPerTeam;
             while (assignedSlots.ContainsValue(index)) index++;
             assignedSlots.Add(conn.connectionId, index);
+            SpawnAssignedPlayer(conn, index);
+        }
+
+        private void SpawnAssignedPlayer(Mirror.NetworkConnectionToClient conn, int index)
+        {
             Transform spawn = teamSpawns[index];
             GameObject player = Instantiate(playerPrefab, spawn.position, spawn.rotation);
-            player.name = $"{playerPrefab.name} [Team={bestTeam + 1}, Slot={index % PlayersPerTeam + 1}, connId={conn.connectionId}]";
+            player.name = $"{playerPrefab.name} [Team={index / PlayersPerTeam + 1}, Slot={index % PlayersPerTeam + 1}, connId={conn.connectionId}]";
             var affiliation = player.GetComponent<MinimapAffiliation>();
-            if (affiliation != null) affiliation.SetTeam(bestTeam + 1);
+            if (affiliation != null) affiliation.SetTeam(index / PlayersPerTeam + 1);
             if (!Mirror.NetworkServer.AddPlayerForConnection(conn, player))
             {
                 assignedSlots.Remove(conn.connectionId);
@@ -84,26 +95,14 @@ namespace Conflictuss.Networking
 
         public override void OnServerDisconnect(Mirror.NetworkConnectionToClient conn)
         {
-            bool hadAssignment = assignedSlots.TryGetValue(conn.connectionId, out int slot);
             assignedSlots.Remove(conn.connectionId);
-
-            TeamMatchState matchState = TeamMatchState.Instance;
-            int disconnectedTeam = hadAssignment ? slot / PlayersPerTeam + 1 : -1;
-            if (matchState != null && matchState.HasVisibleVictory && disconnectedTeam == matchState.WinningTeamId)
-            {
-                bool winnerStillConnected = false;
-                foreach (int assignedSlot in assignedSlots.Values)
-                {
-                    if (assignedSlot / PlayersPerTeam + 1 == disconnectedTeam)
-                    {
-                        winnerStillConnected = true;
-                        break;
-                    }
-                }
-                if (!winnerStillConnected) matchState.DismissVictoryOverlay();
-            }
-
             base.OnServerDisconnect(conn);
+        }
+
+        [Mirror.Server]
+        public void TrackDestroyedSceneObject(Mirror.NetworkIdentity identity)
+        {
+            if (identity != null && identity.sceneId != 0) destroyedSceneObjects.Add(identity);
         }
 
         public bool EliminateTeam(int teamId)
@@ -137,38 +136,103 @@ namespace Conflictuss.Networking
                 if (player != null && connection != null)
                     Mirror.NetworkServer.RemovePlayerForConnection(connection, Mirror.RemovePlayerOptions.Destroy);
                 else
+                {
+                    TrackDestroyedSceneObject(identity);
                     Mirror.NetworkServer.Destroy(identity.gameObject);
+                }
             }
 
-            if (!winnerCheckScheduled)
+            if (TeamCount - matchState.EliminatedTeamCount == 1)
             {
-                winnerCheckScheduled = true;
-                StartCoroutine(CheckForWinnerAtFrameEnd());
+                for (int team = 1; team <= TeamCount; team++)
+                {
+                    if (!matchState.IsTeamEliminated(team))
+                    {
+                        matchState.DeclareWinner(team);
+                        break;
+                    }
+                }
             }
             return true;
         }
 
-        private IEnumerator CheckForWinnerAtFrameEnd()
+        [Mirror.Server]
+        public void StartRematch()
         {
-            yield return null;
-            winnerCheckScheduled = false;
             TeamMatchState matchState = TeamMatchState.Instance;
-            if (!Mirror.NetworkServer.active || matchState == null || matchState.IsMatchFinished ||
-                TeamCount - matchState.EliminatedTeamCount != 1) yield break;
-
-            for (int team = 1; team <= TeamCount; team++)
+            if (matchState == null || !matchState.IsMatchFinished)
             {
-                if (!matchState.IsTeamEliminated(team))
+                Debug.LogWarning("A rematch can only start after a match has finished.", this);
+                return;
+            }
+            if (teamSpawns == null || teamSpawns.Length != PlayerLimit || playerPrefab == null)
+            {
+                Debug.LogError("Cannot start a rematch without the player prefab and sixteen spawn points.", this);
+                return;
+            }
+            foreach (Transform point in teamSpawns)
+            {
+                if (point == null)
                 {
-                    matchState.DeclareWinner(team);
-                    yield break;
+                    Debug.LogError("Cannot start a rematch with a missing spawn point.", this);
+                    return;
                 }
+            }
+            foreach (var identity in destroyedSceneObjects)
+            {
+                if (identity == null || (identity.transform.parent != null && !identity.transform.parent.gameObject.activeInHierarchy))
+                {
+                    Debug.LogError("Cannot restore a destroyed scene object for the rematch.", this);
+                    return;
+                }
+            }
+
+            var connections = new List<Mirror.NetworkConnectionToClient>(Mirror.NetworkServer.connections.Values);
+            connections.Sort((a, b) => a.connectionId.CompareTo(b.connectionId));
+            foreach (var connection in connections)
+            {
+                if (connection.identity != null)
+                    Mirror.NetworkServer.RemovePlayerForConnection(connection, Mirror.RemovePlayerOptions.Destroy);
+            }
+            var remaining = new List<Mirror.NetworkIdentity>(Mirror.NetworkServer.spawned.Values);
+            foreach (var identity in remaining)
+            {
+                if (identity == null) continue;
+                if (identity.GetComponent<NetworkBullet>() != null || identity.GetComponent<ArcaneProjectile>() != null)
+                    Mirror.NetworkServer.Destroy(identity.gameObject);
+                else
+                {
+                    var tower = identity.GetComponent<ArcaneTower>();
+                    if (tower != null) tower.ResetForMatch();
+                    var target = identity.GetComponent<ArcaneTargetHealth>();
+                    if (target != null) target.ResetForMatch();
+                }
+            }
+
+            foreach (var identity in destroyedSceneObjects)
+            {
+                identity.gameObject.SetActive(true);
+                Mirror.NetworkServer.Spawn(identity.gameObject);
+            }
+            destroyedSceneObjects.Clear();
+            matchState.ResetForMatch();
+            foreach (var connection in connections)
+            {
+                if (connection.isAuthenticated && connection.isReady &&
+                    assignedSlots.TryGetValue(connection.connectionId, out int slot))
+                    SpawnAssignedPlayer(connection, slot);
+            }
+            foreach (var connection in connections)
+            {
+                if (connection.isAuthenticated && connection.isReady && connection.identity == null)
+                    OnServerAddPlayer(connection);
             }
         }
 
         public override void OnStopServer()
         {
             assignedSlots.Clear();
+            destroyedSceneObjects.Clear();
             base.OnStopServer();
         }
     }

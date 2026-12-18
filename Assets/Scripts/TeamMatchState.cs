@@ -60,7 +60,7 @@ namespace Conflictuss.Networking
         [Server]
         public bool RecordTeamElimination(int teamId)
         {
-            if (teamId < 1 || teamId > TeamSpawnNetworkManager.TeamCount || IsTeamEliminated(teamId)) return false;
+            if (IsMatchFinished || teamId < 1 || teamId > TeamSpawnNetworkManager.TeamCount || IsTeamEliminated(teamId)) return false;
             eliminatedTeamsMask |= 1 << (teamId - 1);
             RpcOnTeamEliminated(teamId);
             return true;
@@ -81,6 +81,15 @@ namespace Conflictuss.Networking
             if (!HasVisibleVictory) return;
             victoryOverlayDismissed = true;
             RpcHideMatchStatus();
+        }
+
+        [Server]
+        public void ResetForMatch()
+        {
+            eliminatedTeamsMask = 0;
+            winningTeamId = 0;
+            victoryOverlayDismissed = false;
+            RpcResetMatch();
         }
 
         public void HandleLocalPlayerSpawned(NetworkBallController player)
@@ -111,13 +120,20 @@ namespace Conflictuss.Networking
             if (NetworkCanvasUI.Instance != null) NetworkCanvasUI.Instance.HideMatchStatus();
         }
 
+        [ClientRpc]
+        private void RpcResetMatch()
+        {
+            localTeamId = -1;
+            if (NetworkCanvasUI.Instance != null) NetworkCanvasUI.Instance.ResetMatchStatus();
+        }
+
         private void ShowLocalElimination()
         {
             if (SmoothCameraFollow.Instance != null) SmoothCameraFollow.Instance.SetSpectatorOverview();
             if (NetworkCanvasUI.Instance != null) NetworkCanvasUI.Instance.ShowTeamEliminated();
         }
 
-        private static string GetTeamName(int teamId)
+        public static string GetTeamName(int teamId)
         {
             foreach (BaseTeam team in FindObjectsByType<BaseTeam>(FindObjectsInactive.Include))
                 if (team.TeamId == teamId) return team.Team.ToString();

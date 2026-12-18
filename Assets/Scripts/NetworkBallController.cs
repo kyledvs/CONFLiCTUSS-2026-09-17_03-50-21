@@ -130,6 +130,8 @@ namespace Conflictuss.Networking
         private float lastSentAimAngle = 0f;
         private float lastAimSendTime = 0f;
         private float nextFireTime = 0f;
+        private double serverNextFireTime;
+        private double serverNextMortarTime;
 
         [SyncVar(hook = nameof(OnSyncAimAngleChanged))]
         private float syncAimAngle = 0f;
@@ -294,7 +296,7 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
         [Server]
         public void TakeDamage(int damage, Vector3 hitDirection, float knockback, uint attackerNetId = 0)
         {
-            if (currentHealth <= 0) return;
+            if (currentHealth <= 0 || (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished)) return;
 
             int effectiveDamage = Mathf.Max(0, damage - Mathf.Max(0, armour));
             currentHealth = Mathf.Max(0, currentHealth - effectiveDamage);
@@ -513,6 +515,7 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
 
         private void Update()
         {
+            if (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished) return;
             if (isServer && Mirror.NetworkTime.time >= nextCoinTime)
             {
                 double interval = Math.Max(0.1, passiveCoinInterval);
@@ -772,6 +775,15 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
 
         private void FixedUpdate()
         {
+            if (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished)
+            {
+                if (rb != null && !rb.isKinematic)
+                {
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
+                return;
+            }
             CheckGrounded();
 
             // When channeling mortar, immediately zero ball velocity so it remains frozen in place
@@ -923,6 +935,15 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
         [Command]
         private void CmdFireBullet(Vector3 aimDir)
         {
+            if (currentHealth <= 0 || isChannelingMortar ||
+                (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished) ||
+                NetworkTime.time < serverNextFireTime) return;
+            if (fireRate <= 0f || float.IsNaN(aimDir.x) || float.IsInfinity(aimDir.x) ||
+                float.IsNaN(aimDir.z) || float.IsInfinity(aimDir.z))
+            {
+                Debug.LogWarning("[NetworkBallController] Invalid fire rate or aim direction.", this);
+                return;
+            }
             if (bulletPrefab == null)
             {
                 Debug.LogWarning("[NetworkBallController] Bullet prefab is not assigned!");
@@ -932,6 +953,7 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
             aimDir.y = 0f;
             if (aimDir.sqrMagnitude < 0.001f) aimDir = transform.forward;
             aimDir.Normalize();
+            serverNextFireTime = NetworkTime.time + 1d / fireRate;
 
             // Spawn slightly in front of the ball
             Vector3 spawnPos = transform.position + aimDir * bulletSpawnOffset + Vector3.up * 0.1f;
@@ -941,7 +963,8 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
             NetworkBullet bullet = bulletObj.GetComponent<NetworkBullet>();
             if (bullet != null)
             {
-                bullet.Initialize(netId, aimDir);
+                var affiliation = GetComponent<MinimapAffiliation>();
+                bullet.Initialize(netId, aimDir, affiliation != null ? affiliation.TeamId : -1);
             }
 
             NetworkServer.Spawn(bulletObj);
@@ -960,7 +983,15 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
         [Command]
         private void CmdStartMortarChannel(Vector3 targetPoint)
         {
-            if (currentHealth <= 0) return;
+            if (currentHealth <= 0 || (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished) ||
+                NetworkTime.time < serverNextMortarTime) return;
+            if (float.IsNaN(targetPoint.x) || float.IsInfinity(targetPoint.x) ||
+                float.IsNaN(targetPoint.y) || float.IsInfinity(targetPoint.y) ||
+                float.IsNaN(targetPoint.z) || float.IsInfinity(targetPoint.z))
+            {
+                Debug.LogWarning("[NetworkBallController] Invalid mortar target.", this);
+                return;
+            }
             // If already actively running a mortar coroutine on server, ignore
             if (serverMortarRoutine != null) return;
 
@@ -974,6 +1005,7 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
             }
 
             isChannelingMortar = true;
+            serverNextMortarTime = NetworkTime.time + mortarChannelDuration + mortarCooldown;
             channelLockedPosition = transform.position;
 
             if (rb != null && !rb.isKinematic)
@@ -1019,6 +1051,7 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
         [Server]
         private void ServerExecuteMortarExplosion(Vector3 explosionPoint)
         {
+            if (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished) return;
             // Broadcast explosion VFX to all clients
             RpcOnMortarExploded(explosionPoint, mortarExplosionRadius);
 
@@ -1027,17 +1060,21 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
             var damagedPlayers = new System.Collections.Generic.HashSet<NetworkBallController>();
             var damagedTowers = new System.Collections.Generic.HashSet<ArcaneTower>();
             var damagedUnits = new System.Collections.Generic.HashSet<ArcaneTargetHealth>();
+            var affiliation = GetComponent<MinimapAffiliation>();
+            int sourceTeam = affiliation != null ? affiliation.TeamId : -1;
 
             foreach (var col in colliders)
             {
                 var tower = col.GetComponentInParent<ArcaneTower>();
                 var hitbox = col.GetComponentInParent<TowerHitbox>();
                 if (tower == null && hitbox != null) tower = hitbox.Tower;
+                Transform target = tower != null ? tower.transform : col.transform;
+                if (MinimapAffiliation.IsFriendlyTo(target, sourceTeam)) continue;
                 if (tower != null && damagedTowers.Add(tower)) tower.TakeDamage(mortarExplosionDamage, netId);
                 var unit = col.GetComponentInParent<ArcaneTargetHealth>();
                 if (unit != null && damagedUnits.Add(unit)) unit.TakeDamage(mortarExplosionDamage);
                 var targetBall = col.GetComponentInParent<NetworkBallController>();
-                if (targetBall != null && !damagedPlayers.Contains(targetBall))
+                if (targetBall != null && targetBall != this && !damagedPlayers.Contains(targetBall))
                 {
                     damagedPlayers.Add(targetBall);
 
@@ -1081,6 +1118,7 @@ Debug.Log($"[NetworkBallController] OnStartServer called for {gameObject.name}, 
 
             // Put mortar on a brief penalty cooldown so it cannot be immediately spammed
             nextMortarAvailableTime = Time.time + 1.0f;
+            serverNextMortarTime = NetworkTime.time + 1.0;
 
             // Notify all clients to tear down ground reticle and overhead channeling bar
             RpcOnMortarChannelCancelled();

@@ -24,7 +24,7 @@ namespace Conflictuss.Networking
         [Mirror.Server]
         public void TakeDamage(int damage)
         {
-            if (currentHealth <= 0) return;
+            if (currentHealth <= 0 || (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished)) return;
             currentHealth = Mathf.Max(0, currentHealth - Mathf.Max(0, damage - Mathf.Max(0, armour)));
             if (currentHealth != 0) return;
 
@@ -38,7 +38,12 @@ namespace Conflictuss.Networking
                 }
             }
 
+            if (Mirror.NetworkManager.singleton is TeamSpawnNetworkManager manager)
+                manager.TrackDestroyedSceneObject(netIdentity);
             Mirror.NetworkServer.Destroy(gameObject);
         }
+
+        [Mirror.Server]
+        public void ResetForMatch() => currentHealth = maxHealth;
     }
 }

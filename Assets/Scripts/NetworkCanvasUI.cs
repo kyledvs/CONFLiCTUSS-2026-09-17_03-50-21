@@ -82,6 +82,8 @@ namespace Conflictuss.Networking
         private Coroutine copyFeedbackCoroutine;
         private GameObject matchStatusPanel;
         private Text matchStatusText;
+        private Button rematchButton;
+        private int displayedWinningTeam;
 
         public bool IsEliminatedSpectator { get; private set; }
 
@@ -533,6 +535,7 @@ namespace Conflictuss.Networking
         {
             IsEliminatedSpectator = true;
             EnsureMatchStatusOverlay();
+            rematchButton.gameObject.SetActive(false);
             matchStatusText.text = "YOUR TEAM HAS BEEN ELIMINATED\nSPECTATING THE REMAINING MATCH";
             matchStatusPanel.SetActive(true);
         }
@@ -540,7 +543,9 @@ namespace Conflictuss.Networking
         public void ShowMatchWinner(string teamName)
         {
             EnsureMatchStatusOverlay();
-            matchStatusText.text = $"TEAM {teamName.ToUpperInvariant()} IS VICTORIOUS";
+            matchStatusText.text = $"TEAM {teamName.ToUpperInvariant()} IS VICTORIOUS\nMATCH LOBBY" +
+                (NetworkServer.active ? "" : "\nWAITING FOR HOST TO START REMATCH");
+            rematchButton.gameObject.SetActive(NetworkServer.active);
             matchStatusPanel.SetActive(true);
         }
 
@@ -552,7 +557,17 @@ namespace Conflictuss.Networking
         public void ResetMatchStatus()
         {
             IsEliminatedSpectator = false;
+            displayedWinningTeam = 0;
+            if (rematchButton != null) rematchButton.gameObject.SetActive(false);
             HideMatchStatus();
+        }
+
+        private void OnStartRematchClicked()
+        {
+            if (NetworkServer.active && manager is TeamSpawnNetworkManager teamManager)
+                teamManager.StartRematch();
+            else
+                Debug.LogWarning("[NetworkCanvasUI] Only the host can start a rematch.", this);
         }
 
         private void EnsureMatchStatusOverlay()
@@ -565,7 +580,7 @@ namespace Conflictuss.Networking
             var panelRect = (RectTransform)matchStatusPanel.transform;
             panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 0.5f);
             panelRect.anchoredPosition = Vector2.zero;
-            panelRect.sizeDelta = new Vector2(920f, 190f);
+            panelRect.sizeDelta = new Vector2(920f, 250f);
             var background = matchStatusPanel.GetComponent<Image>();
             background.color = new Color(0.025f, 0.04f, 0.065f, 0.9f);
             background.raycastTarget = false;
@@ -575,17 +590,43 @@ namespace Conflictuss.Networking
             var textRect = (RectTransform)textObject.transform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(28f, 18f);
+            textRect.offsetMin = new Vector2(28f, 70f);
             textRect.offsetMax = new Vector2(-28f, -18f);
             matchStatusText = textObject.GetComponent<Text>();
             if (hudStatusText != null) matchStatusText.font = hudStatusText.font;
-            matchStatusText.fontSize = 42;
+            matchStatusText.fontSize = 34;
             matchStatusText.fontStyle = FontStyle.Bold;
             matchStatusText.alignment = TextAnchor.MiddleCenter;
             matchStatusText.horizontalOverflow = HorizontalWrapMode.Wrap;
             matchStatusText.verticalOverflow = VerticalWrapMode.Overflow;
             matchStatusText.color = Color.white;
             matchStatusText.raycastTarget = false;
+
+            var buttonObject = new GameObject("StartRematch", typeof(RectTransform), typeof(Image), typeof(Button));
+            buttonObject.transform.SetParent(matchStatusPanel.transform, false);
+            var buttonRect = (RectTransform)buttonObject.transform;
+            buttonRect.anchorMin = buttonRect.anchorMax = new Vector2(0.5f, 0f);
+            buttonRect.anchoredPosition = new Vector2(0f, 40f);
+            buttonRect.sizeDelta = new Vector2(240f, 52f);
+            var buttonImage = buttonObject.GetComponent<Image>();
+            buttonImage.color = new Color(0.11f, 0.3f, 0.4f, 1f);
+            rematchButton = buttonObject.GetComponent<Button>();
+            rematchButton.targetGraphic = buttonImage;
+            rematchButton.onClick.AddListener(OnStartRematchClicked);
+            var buttonLabel = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            buttonLabel.transform.SetParent(buttonObject.transform, false);
+            var labelRect = (RectTransform)buttonLabel.transform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
+            var label = buttonLabel.GetComponent<Text>();
+            label.font = matchStatusText.font;
+            label.fontSize = 22;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = Color.white;
+            label.text = "START REMATCH";
+            label.raycastTarget = false;
+            buttonObject.SetActive(false);
             matchStatusPanel.SetActive(false);
         }
 
@@ -657,6 +698,18 @@ namespace Conflictuss.Networking
                     PruneStaleServers();
                 }
                 return;
+            }
+
+            var matchState = TeamMatchState.Instance;
+            if (matchState != null && matchState.HasVisibleVictory &&
+                displayedWinningTeam != matchState.WinningTeamId)
+            {
+                displayedWinningTeam = matchState.WinningTeamId;
+                ShowMatchWinner(TeamMatchState.GetTeamName(displayedWinningTeam));
+            }
+            else if (matchState != null && !matchState.IsMatchFinished && displayedWinningTeam != 0)
+            {
+                ResetMatchStatus();
             }
 
             // Update In-Game Bottom-Left HUD

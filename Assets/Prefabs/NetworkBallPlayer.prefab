@@ -1118,7 +1118,7 @@ MonoBehaviour:
   mortarTargetIndicatorPrefab: {fileID: 4556950923961542030, guid: 444d4a4b4b4cdfa4bb33a3f2ba2170a5, type: 3}
   mortarExplosionPrefab: {fileID: 8628430459460262113, guid: 52246fc0374cc9a4f88fc9701043a81b, type: 3}
   maxHealth: 200
-  armour: 6
+  armour: 2
   passiveCoinInterval: 5
   eliminationCoinReward: 20
   hitFlashColor: {r: 0.78, g: 0.24, b: 0.24, a: 1}

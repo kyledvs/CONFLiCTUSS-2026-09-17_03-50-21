@@ -21,6 +21,7 @@ namespace Conflictuss.Networking
         [SerializeField] private TrailRenderer trail;
 
         [SyncVar] private uint shooterNetId;
+        private int shooterTeam = -1;
 
         private Rigidbody rb;
         private bool hasHit = false;
@@ -38,9 +39,10 @@ namespace Conflictuss.Networking
         }
 
         [Server]
-        public void Initialize(uint ownerNetId, Vector3 direction)
+        public void Initialize(uint ownerNetId, Vector3 direction, int teamId)
         {
             shooterNetId = ownerNetId;
+            shooterTeam = teamId;
             transform.forward = direction.normalized;
         }
 
@@ -71,6 +73,11 @@ namespace Conflictuss.Networking
         private void OnTriggerEnter(Collider other)
         {
             if (hasHit) return;
+            if (TeamMatchState.Instance != null && TeamMatchState.Instance.IsMatchFinished)
+            {
+                DestroySelf();
+                return;
+            }
 
             // 1. Ignore shooter
             var otherIdentity = other.GetComponentInParent<NetworkIdentity>();
@@ -85,6 +92,10 @@ namespace Conflictuss.Networking
                 return;
             }
 
+            var hitbox = other.GetComponentInParent<TowerHitbox>();
+            Transform target = hitbox != null && hitbox.Tower != null ? hitbox.Tower.transform : other.transform;
+            if (MinimapAffiliation.IsFriendlyTo(target, shooterTeam)) return;
+
             hasHit = true;
 
             // 2. Check if we hit another player ball
@@ -97,7 +108,6 @@ namespace Conflictuss.Networking
             else
             {
                 var tower = other.GetComponentInParent<ArcaneTower>();
-                var hitbox = other.GetComponentInParent<TowerHitbox>();
                 if (tower == null && hitbox != null) tower = hitbox.Tower;
                 var unit = other.GetComponentInParent<ArcaneTargetHealth>();
                 if (tower != null) tower.TakeDamage(damage, shooterNetId);
